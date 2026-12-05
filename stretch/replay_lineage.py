@@ -21,7 +21,28 @@ def replay(events, url, out):
 
     Khi bị kẹt, xem docs/PSEUDOCODE.md và Ch7 s75–s82.
     """
-    raise NotImplementedError("TODO S4: replay")
+    rows = read_jsonl(Path(events))
+    codes: list[int] = []
+    for event in rows:
+        validate(event)
+        req = Request(
+            url,
+            data=canonical(event).encode("utf-8"),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with urlopen(req, timeout=15) as resp:
+            code = int(resp.status)
+            if code not in (200, 201):
+                raise RuntimeError(f"Marquez trả mã HTTP không mong đợi: {code}")
+            codes.append(code)
+    parsed = urlsplit(url)
+    base = f"{parsed.scheme}://{parsed.netloc}"
+    jobs_url = f"{base}/api/v1/namespaces/{quote(NAMESPACE, safe='')}/jobs"
+    with urlopen(jobs_url, timeout=15) as resp:
+        jobs_payload = json.loads(resp.read().decode("utf-8"))
+    write_json(Path(out), {"status_codes": codes, "jobs": jobs_payload.get("jobs", jobs_payload)})
+    return codes
 
 
 if __name__ == "__main__":
